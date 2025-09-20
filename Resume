@@ -1,0 +1,56 @@
+import streamlit as st
+import os
+import fitz  # PyMuPDF
+import docx2txt
+import sqlite3
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+from sentence_transformers import SentenceTransformer
+from fuzzywuzzy import fuzz
+import openai
+
+# 1. Set your OpenAI API key
+openai.api_key = "your-openai-api-key"  # 🔁 Replace with your real API key
+
+# 2. Load the embedding model
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+# 3. Initialize SQLite DB
+def init_db():
+    conn = sqlite3.connect("evaluations.db")
+    c = conn.cursor()
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS results (
+            id INTEGER PRIMARY KEY,
+            name TEXT,
+            score INTEGER,
+            verdict TEXT,
+            missing_skills TEXT,
+            feedback TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+init_db()
+
+# 4. File parsing functions
+def extract_text_from_pdf(uploaded_file):
+    with fitz.open(stream=uploaded_file.read(), filetype="pdf") as doc:
+        return "".join([page.get_text() for page in doc])
+
+def extract_text_from_docx(uploaded_file):
+    return docx2txt.process(uploaded_file)
+
+def parse_uploaded_file(uploaded_file):
+    if uploaded_file.name.endswith(".pdf"):
+        return extract_text_from_pdf(uploaded_file)
+    elif uploaded_file.name.endswith(".docx"):
+        return extract_text_from_docx(uploaded_file)
+    else:
+        return ""
+
+# 5. Relevance scoring functions
+def hard_match_score(resume_text, jd_text, must_have_skills):
+    resume_text = resume_text.lower()
+    matched = sum(1 for skill in must_have_skills if fuzz.partial_ratio(skill.lower(), resume_tex
